@@ -8,7 +8,8 @@ from openpyxl.utils import get_column_letter
 
 from src.rollover_engine import format_dataframe_for_csv
 
-OUTPUT_DIR = Path("C:/_Projects/Rollover_analysis/output")
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+OUTPUT_DIR = PROJECT_ROOT / "output"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 # ---------------------------------------------------------------------------

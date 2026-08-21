@@ -6,7 +6,8 @@ import pandas as pd
 
 from src.data_fetcher import get_fno_bhavcopy_path, get_recent_expiry_dates
 
-SECTORS_PATH = Path("C:/_Projects/Rollover_analysis/config/sectors.json")
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+SECTORS_PATH = PROJECT_ROOT / "config" / "sectors.json"
 
 def load_sectors_map() -> Dict[str, str]:
     if SECTORS_PATH.is_file():

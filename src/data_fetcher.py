@@ -6,7 +6,8 @@ from typing import List, Optional
 import pandas as pd
 from nse import NSE
 
-ARCHIVE_DIR = Path("C:/_Projects/Rollover_analysis/data/archives")
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+ARCHIVE_DIR = PROJECT_ROOT / "data" / "archives"
 ARCHIVE_DIR.mkdir(parents=True, exist_ok=True)
 
 def get_last_tuesday(year: int, month: int) -> datetime:
