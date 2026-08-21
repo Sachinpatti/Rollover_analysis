@@ -1,0 +1,4 @@
+pandas
+openpyxl
+# You might need to specify the correct package for 'nse' if it's not available in standard PIP.
+# Commonly it is nsepython or nsetools
