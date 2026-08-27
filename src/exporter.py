@@ -1,6 +1,7 @@
 from datetime import datetime
 from pathlib import Path
 from typing import Tuple
+import math
 import pandas as pd
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
@@ -31,14 +32,17 @@ SECTION_FONT = Font(name="Calibri", size=13, bold=True, color="FFFFFF")
 THEME_FONT = Font(name="Calibri", size=11, bold=True, italic=True, color="4472C4")
 HEADER_FONT_WHITE = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
 DATA_FONT = Font(name="Calibri", size=11)
-MAIN_HEADER_FILL = PatternFill(start_color="4472C4", end_color="4472C4", fill_type="solid")
+MAIN_HEADER_FILL = PatternFill(start_color="006400", end_color="006400", fill_type="solid")
+YELLOW_FILL = PatternFill(start_color="FFFF00", end_color="FFFF00", fill_type="solid")
+RED_FONT = Font(name="Calibri", size=11, color="FF0000")
 
 
 def _style_main_sheet(ws, headers, rollover_col_name):
-    """Style the main Rollover Analysis sheet (unchanged data, no signal columns)."""
+    """Style the main Rollover Analysis sheet with green headers and yellow sector highlighting."""
     pct_cols = {"M-o-M % Change", rollover_col_name, "6 mth avg", "Cost", "6 mth Cost"}
     price_cols = {"Spot", "Future", "Basis"}
 
+    # Style header row — dark green with white text
     for col_idx in range(1, len(headers) + 1):
         cell = ws.cell(row=1, column=col_idx)
         cell.fill = MAIN_HEADER_FILL
@@ -46,10 +50,51 @@ def _style_main_sheet(ws, headers, rollover_col_name):
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         cell.border = THIN_BORDER
 
+    # Determine sector groups for yellow highlighting
+    sector_col_idx = headers.index("Sector") + 1 if "Sector" in headers else None
+    rollover_col_idx = headers.index(rollover_col_name) + 1 if rollover_col_name in headers else None
+    avg_col_idx = headers.index("6 mth avg") + 1 if "6 mth avg" in headers else None
+
+    # Build sector order and assign alternating yellow fill
+    sector_groups = {}
+    if sector_col_idx:
+        for row_idx in range(2, ws.max_row + 1):
+            sector = ws.cell(row=row_idx, column=sector_col_idx).value
+            if sector and sector not in sector_groups:
+                sector_groups[sector] = len(sector_groups)
+
     for row_idx in range(2, ws.max_row + 1):
+        # Determine if this row's sector should be yellow-highlighted
+        apply_yellow = False
+        if sector_col_idx:
+            sector = ws.cell(row=row_idx, column=sector_col_idx).value
+            if sector in sector_groups:
+                apply_yellow = (sector_groups[sector] % 2 == 0)
+
+        # Check if rollover is significantly below 6-month average (red text)
+        apply_red = False
+        if rollover_col_idx and avg_col_idx:
+            roll_val = ws.cell(row=row_idx, column=rollover_col_idx).value
+            avg_val = ws.cell(row=row_idx, column=avg_col_idx).value
+            if isinstance(roll_val, (int, float)) and isinstance(avg_val, (int, float)):
+                # Red if rollover is more than 5 percentage points below average
+                if (avg_val - roll_val) > 0.05:
+                    apply_red = True
+
         for col_idx, col_name in enumerate(headers, start=1):
             cell = ws.cell(row=row_idx, column=col_idx)
             cell.border = THIN_BORDER
+
+            # Apply yellow fill for alternating sector groups
+            if apply_yellow:
+                cell.fill = YELLOW_FILL
+
+            # Apply red font for stocks with low rollover vs average
+            if apply_red:
+                cell.font = RED_FONT
+            else:
+                cell.font = DATA_FONT
+
             if col_name in pct_cols:
                 cell.number_format = "0.00%"
                 cell.alignment = Alignment(horizontal="right")
@@ -257,9 +302,15 @@ def export_reports(
         for col in base_cols:
             val = row[col]
             if col in pct_cols:
-                row_vals.append(val / 100.0)
+                if isinstance(val, float) and math.isnan(val):
+                    row_vals.append(None)
+                else:
+                    row_vals.append(val / 100.0)
             else:
-                row_vals.append(val)
+                if isinstance(val, float) and math.isnan(val):
+                    row_vals.append(None)
+                else:
+                    row_vals.append(val)
         ws_main.append(row_vals)
     _style_main_sheet(ws_main, base_cols, rollover_col_name)
 

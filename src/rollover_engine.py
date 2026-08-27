@@ -30,15 +30,26 @@ def compute_single_expiry_metrics(date: datetime) -> Dict[str, Dict[str, float]]
     results = {}
     for symbol, group in df_stf.groupby("TckrSymb"):
         group_sorted = group.sort_values("XpryDt")
+        
+        near_row = group_sorted.iloc[0]
+        spot = float(near_row["UndrlygPric"])
+        near_cls = float(near_row["ClsPric"])
+        
         if len(group_sorted) < 2:
+            # Stock has only near-month contract (e.g. being delisted from F&O)
+            results[str(symbol)] = {
+                "spot": spot,
+                "near_cls": near_cls,
+                "future": float('nan'),
+                "basis": float('nan'),
+                "rollover_pct": 0.0,
+                "cost_pct": float('nan')
+            }
             continue
             
-        near_row = group_sorted.iloc[0]
         next_row = group_sorted.iloc[1]
         far_row = group_sorted.iloc[2] if len(group_sorted) >= 3 else None
         
-        spot = float(near_row["UndrlygPric"])
-        near_cls = float(near_row["ClsPric"])
         future_cls = float(next_row["ClsPric"])
         basis = future_cls - spot
         
@@ -106,14 +117,15 @@ def generate_rollover_dataframe(target_date: datetime) -> Tuple[pd.DataFrame, st
             
         # Calculate 6-month averages
         hist_rollovers = [m[symbol]["rollover_pct"] for m in history_metrics if symbol in m]
-        hist_costs = [m[symbol]["cost_pct"] for m in history_metrics if symbol in m]
+        hist_costs = [m[symbol]["cost_pct"] for m in history_metrics if symbol in m and not pd.isna(m[symbol]["cost_pct"])]
         
         avg_6m_rollover = (sum(hist_rollovers) / len(hist_rollovers)) if hist_rollovers else rollover_pct
-        avg_6m_cost = (sum(hist_costs) / len(hist_costs)) if hist_costs else cost_pct
+        avg_6m_cost = (sum(hist_costs) / len(hist_costs)) if hist_costs else (cost_pct if not pd.isna(cost_pct) else 0.0)
         
         # --- Classify signal using corrected 4-quadrant model ---
         # Cost_Trend = direction of cost change vs its own 6-month average
-        cost_trend = cost_pct - avg_6m_cost
+        effective_cost = cost_pct if not pd.isna(cost_pct) else 0.0
+        cost_trend = effective_cost - avg_6m_cost
         
         mom_positive = mom_change_pct > 0
         cost_trend_positive = cost_trend > 0
@@ -155,15 +167,17 @@ def format_dataframe_for_csv(df_raw: pd.DataFrame, rollover_col_name: str) -> pd
     Format numeric values into strings matching the screenshot formatting:
     - M-o-M % Change, [Month] Roll Over, 6 mth avg, Cost, 6 mth Cost formatted as '{:.2f}%'
     - Spot, Future, Basis formatted rounded to 2 decimal places (or original precision)
+    - NaN values are preserved as 'nan' for display
     """
     df_csv = df_raw.copy()
     
     pct_cols = ["M-o-M % Change", rollover_col_name, "6 mth avg", "Cost", "6 mth Cost"]
     for col in pct_cols:
-        df_csv[col] = df_csv[col].apply(lambda x: f"{x:.2f}%")
+        df_csv[col] = df_csv[col].apply(lambda x: f"{x:.2f}%" if pd.notna(x) else "nan")
         
     price_cols = ["Spot", "Future", "Basis"]
     for col in price_cols:
-        df_csv[col] = df_csv[col].apply(lambda x: round(x, 2))
+        df_csv[col] = df_csv[col].apply(lambda x: round(x, 2) if pd.notna(x) else "nan")
         
     return df_csv
+
