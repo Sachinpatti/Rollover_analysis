@@ -39,6 +39,9 @@ def get_fno_bhavcopy_path(date: datetime, archive_dir: Path = ARCHIVE_DIR) -> Op
 
     # Try downloading using nse library
     nse = NSE(download_folder=str(archive_dir))
+    fno_bhavcopy = getattr(nse, "fno_bhavcopy", None)
+    if fno_bhavcopy is None:
+        fno_bhavcopy = getattr(nse, "fnoBhavcopy", None)
     
     # Try the target date and up to 2 preceding days in case of holiday
     for offset in range(3):
@@ -52,7 +55,9 @@ def get_fno_bhavcopy_path(date: datetime, archive_dir: Path = ARCHIVE_DIR) -> Op
             
         try:
             print(f"[Fetcher] Downloading NSE F&O Bhavcopy for {try_date.strftime('%Y-%m-%d')}...")
-            downloaded_path = nse.fnoBhavcopy(try_date, folder=archive_dir)
+            if fno_bhavcopy is None:
+                raise AttributeError("The installed nse package does not provide an F&O Bhavcopy downloader.")
+            downloaded_path = fno_bhavcopy(try_date, folder=archive_dir)
             if downloaded_path and Path(downloaded_path).is_file():
                 return Path(downloaded_path)
         except Exception as e:

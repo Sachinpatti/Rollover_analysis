@@ -10,3 +10,5 @@ data/
 output/
 *.env
 data/archives/nse_cookies_requests.json
+!samples/
+!samples/*
